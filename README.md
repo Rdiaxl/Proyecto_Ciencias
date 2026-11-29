@@ -1,94 +1,91 @@
-# Algoritmos de Búsqueda — Laboratorio Interactivo
+# Simulador de Algoritmos — Ciencias de la Computación II
 
-Aplicación web autocontenida (HTML + CSS + JavaScript puro, sin frameworks ni build tools) que permite visualizar, paso a paso, el funcionamiento de distintos algoritmos de búsqueda. Cada demo sincroniza pseudocódigo, animación de la estructura de datos y un registro (log) de ejecución.
+Aplicación web para visualizar, paso a paso, los algoritmos de búsqueda, las estructuras y los grafos que se ven en Ciencias de la Computación II (Universidad Distrital Francisco José de Caldas).
 
-##  Cómo ejecutarlo
+Todo el aplicativo está en un solo archivo: `aplicativo_ciencias_2.html` (HTML, CSS y JavaScript puro, sin frameworks ni instalación).
 
-No requiere instalación ni servidor. Basta con abrir `index.html` con doble clic en cualquier navegador moderno (Chrome, Firefox, Edge).
+## Cómo ejecutarlo
 
-##  Estructura del proyecto
+1. Descargue `aplicativo_ciencias_2.html`.
+2. Ábralo con doble clic en cualquier navegador moderno (Chrome, Edge, Firefox).
 
-```
-.
-├── index.html                     # Estructura de todas las pantallas (SPA de una sola página)
-├── src/
-│   ├── css/
-│   │   └── styles.css             # Estilos globales, tema oscuro, animaciones
-│   └── js/
-│       ├── utils.js                # Helpers compartidos (delay, logEntry, randUniqueArray, etc.)
-│       ├── navigation.js           # Router simple entre "pantallas" + breadcrumbs
-│       ├── secuencial.js           # Búsqueda secuencial (interna)
-│       ├── binaria.js              # Búsqueda binaria (interna)
-│       ├── hash.js                 # Hashmaps con 4 métodos de resolución de colisiones
-│       ├── ext-secuencial.js       # Búsqueda secuencial externa (bloques + índices)
-│       ├── ext-binaria.js          # Búsqueda binaria externa (sobre bloques)
-│       ├── ext-hash.js             # Hash estático externo (cubetas + 5 funciones hash)
-│       ├── ext-hash-dinamico.js    # Hash dinámico externo (expansión/reducción)
-│       └── main.js                 # Inicialización de todos los módulos al cargar la página
-└── README.md
-```
+No necesita servidor. Solo necesita internet para dos cosas: las fuentes tipográficas y la librería jsPDF que usa el botón **Exportar a PDF**. Sin conexión, el aplicativo funciona igual y la exportación descarga la imagen y el texto de la terminal por separado.
 
-##  Navegación
+## Navegación
 
-La app funciona como una SPA: todas las "pantallas" (`<section class="screen" data-screen="...">`) viven en el mismo `index.html` y se muestran/ocultan con `goTo(id)` (definido en `navigation.js`). Este módulo también arma el breadcrumb (`.tape`) según el árbol de relaciones padre-hijo definido en `PARENTS`.
+- **Inicio**: pantalla con tres grupos: **Búsquedas**, **Estructuras** y **Grafos**.
+- **Barra superior**: acceso directo a todas las secciones, agrupadas.
+- **Pestañas**: cuando una sección tiene varios algoritmos, cada uno es una pestaña.
+- **Volver**: con la ruta `Inicio › Grupo › Sección`, el botón **← Atrás**, el botón **Inicio** o el botón de atrás del navegador.
 
-Mapa de pantallas:
+Cada pantalla tiene dos columnas:
 
-```
-home
- └── busquedas
-      ├── internas
-      │    ├── secuencial
-      │    ├── binaria
-      │    └── hashmaps
-      └── externas
-           ├── ext-secuencial
-           ├── ext-binaria
-           ├── ext-hash
-           └── ext-hash-dinamico
- └── grafos   (placeholder, pendiente de implementar)
-```
+- **Izquierda**: configuración, operaciones y archivo (Reset, Guardar JSON, Cargar JSON, Exportar a PDF).
+- **Derecha**: la visualización y la terminal con el resultado de cada operación.
 
-##  Algoritmos implementados
+## Contenido
 
-### Búsquedas internas (en memoria / arreglos)
+### Búsquedas
 
-| Módulo | Algoritmo | Complejidad | Detalles |
-|---|---|---|---|
-| `secuencial.js` | Búsqueda secuencial | O(n) | Recorre el arreglo comparando elemento por elemento, con pseudocódigo resaltado línea a línea. |
-| `binaria.js` | Búsqueda binaria | O(log n) | Arreglo ordenado, muestra marcadores `bajo/medio/alto` y descarta mitades. |
-| `hash.js` | Hashmaps | O(1) prom. | `h(K) = (K mod m) + 1`. Soporta sondeo lineal, sondeo cuadrático, doble hash y encadenamiento. Permite tabla de 10 o 100 celdas, y `m` exacto o primo anterior. |
+| Sección | Algoritmos |
+|---|---|
+| Búsquedas internas | Búsqueda secuencial, búsqueda binaria y transformación de claves |
+| Búsquedas externas | Secuencial por bloques, binaria por bloques, hash externa y conversión de base |
 
-### Búsquedas externas (simulación de disco / bloques)
+- **Transformación de claves**: funciones módulo, cuadrado, plegamiento y truncamiento. Métodos de colisión: prueba lineal, prueba cuadrática, doble hash, arreglos anidados y encadenamiento.
+- En la prueba lineal, la cuadrática y el doble hash, una clave eliminada deja la casilla marcada como **✕ borrada**, para que las claves ubicadas después de ella se sigan encontrando.
+- El doble hash usa el primo más grande menor que el tamaño de la tabla.
 
-| Módulo | Algoritmo | Detalles |
-|---|---|---|
-| `ext-secuencial.js` | Secuencial por bloques | Divide el archivo en bloques de tamaño `√N`. Permite comparar búsqueda bloque-a-bloque vs. usando una tabla de índices en RAM. |
-| `ext-binaria.js` | Binaria por bloques | Aplica búsqueda binaria sobre los bloques del "disco" y luego una binaria interna dentro del bloque cargado en RAM. |
-| `ext-hash.js` | Hash estático | Cubetas fijas (M) con capacidad (B). Incluye 5 funciones hash: módulo, mitad del cuadrado, truncamiento, plegamiento y conversión de bases. |
-| `ext-hash-dinamico.js` | Hash dinámico | Expansión automática si la densidad de ocupación supera 75% y reducción si cae bajo 50%. Soporta estrategia total (x2 / ÷2) o parcial (+50% / -33%). |
+### Estructuras
+
+| Sección | Algoritmos |
+|---|---|
+| Árboles | Árboles digitales, árboles de residuos, árboles de residuos múltiples y árboles de Huffman |
+| Estructuras dinámicas | Expansión total y expansión parcial |
+| Índices | Índice primario, índice secundario, multinivel primario y multinivel secundario |
+
+- **Árboles**: las letras se codifican A=1 … Z=26 en binario de 5 bits. Las búsquedas se animan nodo por nodo y el nodo encontrado queda resaltado. En Huffman, **Buscar código** recorre el camino 0 = izquierda, 1 = derecha y muestra el código.
+- **Estructuras dinámicas**: las cubetas se numeran desde **0**, porque la función es H(K) = K mod N. Se muestran la densidad de ocupación de expansión y la de reducción, y el desbordamiento de cada cubeta.
+- **Índices**: con r, B, R y Ri calcula bfr, bloques de datos, bloques de índice y accesos a disco con y sin índice.
 
 ### Grafos
 
-Sección `grafos` presente en la navegación pero aún **sin implementar** (placeholder visible en `index.html`).
+| Sección | Operaciones |
+|---|---|
+| Grafos | Unión, intersección, suma anillo, suma, producto cartesiano, producto tensorial y composición entre G₁ y G₂; adición y eliminación de vértices y aristas, contracción, fusión y complemento |
+| Grafos avanzados | Árbol de expansión mínima, Dijkstra, Bellman, Floyd y función ordinal |
+| Árboles como grafos | Centro y bicentro, árbol de expansión mínima (Prim) con su complemento y distancia entre dos árboles de expansión |
+| Conjuntos en grafos | Independencia, dominancia y pareamiento, con consulta específica y recorrido paso a paso |
+| Matrices de grafos | Adyacencia de vértices, adyacencia de aristas, incidencia, distancias, circuitos, circuitos fundamentales, cortes y cortes fundamentales |
+| Coloración de grafos | Número cromático χ(G), índice cromático χ′(G) y polinomio cromático |
 
-##  Convenciones internas del código
+**Grafo cargado.** Todas las secciones de grafos trabajan sobre un único grafo, que se mantiene al cambiar de sección. Arranca vacío y se puede crear de tres formas:
 
-- **Módulos con IIFE + closures**: cada archivo `.js` expone un único objeto global (`Seq`, `Bin`, `Hash`, `ExtSeq`, `ExtBin`, `ExtHash`, `ExtHashDin`) con métodos públicos, ocultando el estado interno (arreglos, flags `running`, etc.).
-- **`cancelToken`**: patrón usado en las animaciones asíncronas (`async/await` + `delay()`) para poder cancelar una búsqueda en curso si el usuario inicia otra antes de que termine.
-- **`utils.js`** centraliza:
-  - `randUniqueArray(n, min, max)`: genera arreglos de valores únicos aleatorios.
-  - `delay(ms)`: promesa para pausas controladas (usada para "ritmo" de la animación).
-  - `logEntry(container, html)`: agrega una línea al panel de registro de ejecución.
-  - `setPcodeActive(preEl, lineNum)`: resalta la línea activa del pseudocódigo.
-- **Inicialización robusta**: `main.js` llama a `newArray()`/`generate()`/`reset()` de cada módulo dentro de bloques `try/catch`, de modo que si un módulo falla al cargar, el resto de la aplicación sigue funcionando.
+1. Escribiendo la lista de vértices y aristas, y pulsando **Cargar grafo**.
+2. Uno por uno, con **+ Vértice** y **+ Arista** (y sus botones para quitar).
+3. Con **Generar**, que crea un grafo aleatorio apto para la sección: un árbol en Centro y bicentro, un grafo dirigido sin ciclos en Función ordinal.
 
-##  Estilos
+Formato de aristas: `u-v:peso` (no dirigida) o `u>v:peso` (dirigida), separadas por comas. El peso es opcional. Ejemplo:
 
-Tema oscuro definido con variables CSS en `:root` (`styles.css`), con acentos de color para distintos estados:
+```
+Vértices: A,B,C,D
+Aristas:  A-B:3,B-C:1,C-D:4,A-D:2
+```
 
-- `--accent-scan` (ámbar): elemento en comparación / advertencia.
-- `--accent-found` (verde-agua): elemento encontrado / éxito.
-- `--accent-collision` (rojo): colisión / error / no encontrado.
+La terminal muestra solo el resultado de la operación que se pidió.
 
-Tipografías: `Space Grotesk` (títulos), `JetBrains Mono` (código, datos), `Inter` (texto general), cargadas desde Google Fonts.
+## Generación aleatoria
+
+Todas las secciones que piden datos tienen un botón **Aleatorio** (o **Generar** en grafos), además de la entrada manual uno a uno.
+
+## Claves numéricas
+
+Las claves tienen una cantidad fija de dígitos y se completan con ceros a la izquierda. Con claves de 3 dígitos, escribir `1` guarda `001` y escribir `12` guarda `012`.
+
+## Guardar y cargar
+
+- **Guardar JSON** descarga el estado de la estructura o del grafo de la pantalla actual.
+- **Cargar JSON** lo restaura desde un archivo guardado antes.
+- **Exportar a PDF** genera un documento con la visualización y la terminal.
+
+Guardar y cargar no está disponible para los árboles.
