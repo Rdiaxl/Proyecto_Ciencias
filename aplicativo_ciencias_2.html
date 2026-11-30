@@ -291,6 +291,14 @@ canvas.vis { display: block; background: #fff; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+.board-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px 14px 0; background: #fff; }
+.board-bar .board-label { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); margin-right: 4px; }
+.board-bar button.btn { height: 30px; padding: 0 11px; font-size: 12px; }
+.board-bar button.btn.ghost.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.board-bar input[type="number"] { width: 64px; height: 30px; }
+.board-bar .board-status { font-size: 12px; color: var(--text2); flex-basis: 100%; min-height: 16px; }
+.board-bar .board-status.error { color: var(--error); }
+
 .ws-note { font-size: 12px; color: var(--text2); width: 100%; }
 .ws-note.error { color: var(--error); }
 .field-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; }
@@ -1201,6 +1209,62 @@ const GraphWS = {
   },
 };
 
+const GraphBoard = {
+  activeCard: null,
+  pending: {},
+  layout: {},
+  busy: false,
+  vertices() { return GraphWS.vText.split(',').map(x => x.trim()).filter(Boolean); },
+  edges() { return GraphWS.eText.split(',').map(x => x.trim()).filter(Boolean); },
+  ends(token) { return token.split(':')[0].split(/[->]/).map(x => x.trim()); },
+  nextName() {
+    const used = new Set(this.vertices());
+    for (let i = 0; i < 26; i++) {
+      const c = String.fromCharCode(65 + i);
+      if (!used.has(c)) return c;
+    }
+    let n = 27;
+    while (used.has('V' + n)) n++;
+    return 'V' + n;
+  },
+  commit(vs, es) {
+    if (!this.activeCard) return 'No hay un grafo de trabajo en esta pantalla';
+    this.busy = true;
+    try { return this.activeCard.apply(vs.join(','), es.join(',')); } finally { this.busy = false; }
+  },
+  addVertex(norm) {
+    const v = this.nextName();
+    this.pending[v] = norm;
+    this.layout[v] = norm;
+    const err = this.commit(this.vertices().concat(v), this.edges());
+    return err || `Vértice ${v} agregado`;
+  },
+  addEdge(u, v, weight) {
+    const directed = GraphWS.directed;
+    const exists = this.edges().some(t => {
+      const [a, b] = this.ends(t);
+      return (a === u && b === v) || (!directed && a === v && b === u);
+    });
+    if (exists) return { error: `La arista ${u}${directed ? '>' : '-'}${v} ya existe` };
+    const w = String(weight).trim();
+    if (w && isNaN(parseFloat(w))) return { error: 'Peso inválido' };
+    const token = `${u}${directed ? '>' : '-'}${v}${w ? ':' + w : ''}`;
+    const err = this.commit(this.vertices(), this.edges().concat(token));
+    return err ? { error: err } : { ok: `Arista ${token} agregada` };
+  },
+  removeVertex(v) {
+    const vs = this.vertices().filter(x => x !== v);
+    const es = this.edges().filter(t => !this.ends(t).includes(v));
+    if (!vs.length) { this.activeCard && this.activeCard.clear(); return `Vértice ${v} eliminado`; }
+    const err = this.commit(vs, es);
+    return err || `Vértice ${v} eliminado`;
+  },
+  removeEdge(token) {
+    const err = this.commit(this.vertices(), this.edges().filter(t => t !== token));
+    return err || `Arista ${token.split(':')[0]} eliminada`;
+  },
+};
+
 function makeGraphWorkspaceCard(onApply, rules) {
   rules = rules || {};
   const vIn = el('input', { type: 'text', placeholder: 'A,B,C' });
@@ -1222,9 +1286,17 @@ function makeGraphWorkspaceCard(onApply, rules) {
       eIn.value = GraphWS.eText;
       dirChk.checked = GraphWS.directed;
     },
+    apply(vText, eText) {
+      vIn.value = vText;
+      eIn.value = eText;
+      const ok = load();
+      return ok ? null : note.textContent;
+    },
+    clear() { clearGraph(); },
   };
   card.sync();
   GraphWS.cards.add(card);
+  GraphBoard.activeCard = card;
 
   function showError(msg) { note.className = 'ws-note error'; note.textContent = msg; }
   function load() {
@@ -1233,9 +1305,11 @@ function makeGraphWorkspaceCard(onApply, rules) {
       if (!g.vertices.length) throw new Error('Ingrese al menos un vértice');
       note.className = 'ws-note';
       note.textContent = '';
+      if (!GraphBoard.busy) GraphBoard.layout = {};
       GraphWS.set(vIn.value.trim(), eIn.value.trim(), dirChk.checked);
       onApply();
-    } catch (e) { showError(e.message); }
+      return true;
+    } catch (e) { showError(e.message); return false; }
   }
   function verts() { return vIn.value.split(',').map(x => x.trim()).filter(Boolean); }
   function edges() { return eIn.value.split(',').map(x => x.trim()).filter(Boolean); }
@@ -6645,7 +6719,17 @@ function forceLayoutAdvanced(vertices, edgePairs, x0, y0, width, height) {
   const key = _cacheKey(vertices);
   let entry = _currentCanvas ? _layoutCache.get(_currentCanvas) : null;
   if (!entry || entry.key !== key || !vertices.every(v => entry.norm[v])) {
-    entry = { key, norm: _computeNormLayout(vertices, edgePairs), regions: [] };
+    const known = entry ? entry.norm : {};
+    const pick = v => GraphBoard.pending[v] || known[v] || GraphBoard.layout[v];
+    let norm;
+    if (vertices.every(pick)) {
+      norm = {};
+      for (const v of vertices) norm[v] = pick(v);
+    } else {
+      norm = _computeNormLayout(vertices, edgePairs);
+    }
+    for (const v of vertices) { delete GraphBoard.pending[v]; GraphBoard.layout[v] = norm[v]; }
+    entry = { key, norm, regions: [] };
     if (_currentCanvas) _layoutCache.set(_currentCanvas, entry);
   }
   const reg = _layoutRegion(x0, y0, width, height);
@@ -6665,16 +6749,60 @@ function enableDragOnCanvas(canvas, redraw, nodeR = 16) {
   if (canvas.__dragEnabled) return;
   canvas.__dragEnabled = true;
   let dragging = null;
+  let mode = 'move';
+  let selected = null;
+  let pointer = null;
+
+  const status = el('div', { class: 'board-status' });
+  const weightIn = el('input', { type: 'number', value: '1', title: 'Peso de la nueva arista' });
+  const modeButtons = {};
+  const hints = {
+    move: 'Arrastre los vértices para acomodarlos.',
+    vertex: 'Clic en un espacio vacío para crear un vértice.',
+    edge: 'Clic en un vértice y luego en otro para unirlos.',
+    remove: 'Clic en un vértice o en una arista para borrarlo.',
+  };
+  function setStatus(msg, isError) {
+    status.textContent = msg;
+    status.className = 'board-status' + (isError ? ' error' : '');
+  }
+  function setMode(m) {
+    mode = m;
+    selected = null;
+    pointer = null;
+    for (const k in modeButtons) modeButtons[k].classList.toggle('active', k === m);
+    setStatus(hints[m]);
+    paint();
+  }
+  function modeButton(key, label) {
+    modeButtons[key] = el('button', { class: 'btn ghost', type: 'button', onclick: () => setMode(key) }, label);
+    return modeButtons[key];
+  }
+  const bar = el('div', { class: 'board-bar' },
+    el('span', { class: 'board-label' }, 'Tablero'),
+    modeButton('move', 'Mover'),
+    modeButton('vertex', '+ Vértice'),
+    modeButton('edge', '+ Arista'),
+    modeButton('remove', 'Borrar'),
+    el('span', { class: 'ws-note', style: { width: 'auto', marginLeft: '6px' } }, 'Peso'),
+    weightIn,
+    status);
+  if (canvas.wrap.parentNode) canvas.wrap.parentNode.insertBefore(bar, canvas.wrap);
+  modeButtons.move.classList.add('active');
+  setStatus(hints.move);
 
   function getPos(e) {
     const rect = canvas.canvas.getBoundingClientRect();
     return [e.clientX - rect.left, e.clientY - rect.top];
   }
-  function findVertexAt(x, y) {
+  function regions() {
     const entry = _layoutCache.get(canvas.canvas);
-    if (!entry || !entry.regions) return null;
-    for (let i = entry.regions.length - 1; i >= 0; i--) {
-      const r = entry.regions[i];
+    return entry && entry.regions ? entry.regions : [];
+  }
+  function findVertexAt(x, y) {
+    const rs = regions();
+    for (let i = rs.length - 1; i >= 0; i--) {
+      const r = rs[i];
       for (const v in r.pos) {
         const [px, py] = r.pos[v];
         if (Math.hypot(px - x, py - y) <= nodeR + 2) return { v, r, dx: px - x, dy: py - y };
@@ -6682,14 +6810,85 @@ function enableDragOnCanvas(canvas, redraw, nodeR = 16) {
     }
     return null;
   }
+  function segmentDistance(x, y, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2));
+    return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
+  }
+  function findEdgeAt(x, y) {
+    let best = null;
+    for (const r of regions()) {
+      for (const token of GraphBoard.edges()) {
+        const [u, v] = GraphBoard.ends(token);
+        if (!r.pos[u] || !r.pos[v]) continue;
+        const d = segmentDistance(x, y, r.pos[u][0], r.pos[u][1], r.pos[v][0], r.pos[v][1]);
+        if (d <= 6 && (!best || d < best.d)) best = { token, d };
+      }
+    }
+    return best ? best.token : null;
+  }
+  function regionAt(x, y) {
+    const rs = regions();
+    for (let i = rs.length - 1; i >= 0; i--) {
+      const r = rs[i];
+      if (x >= r.minX - nodeR && x <= r.maxX + nodeR && y >= r.minY - nodeR && y <= r.maxY + nodeR) return r;
+    }
+    if (rs.length) return rs[0];
+    const w = canvas.width(), h = canvas.height();
+    return _layoutRegion(10, 30, w - 20, h - 50);
+  }
+  function paint() {
+    redraw();
+    if (!selected) return;
+    const ctx = canvas.ctx;
+    for (const r of regions()) {
+      const p = r.pos[selected];
+      if (!p) continue;
+      Draw.circle(ctx, p[0], p[1], nodeR + 5, { stroke: COLORS.warn, lineWidth: 2.5 });
+      if (pointer && regionAt(pointer[0], pointer[1]) === r) {
+        Draw.line(ctx, p[0], p[1], pointer[0], pointer[1], { stroke: COLORS.warn, lineWidth: 1.5, dash: [5, 4] });
+      }
+    }
+  }
+  function boardClick(x, y) {
+    const hit = findVertexAt(x, y);
+    if (mode === 'vertex') {
+      if (hit) { setStatus(`Ya hay un vértice (${hit.v}) en ese punto`, true); return; }
+      const r = regionAt(x, y);
+      const nx = Math.max(0, Math.min(1, (x - r.minX) / ((r.maxX - r.minX) || 1)));
+      const ny = Math.max(0, Math.min(1, (y - r.minY) / ((r.maxY - r.minY) || 1)));
+      const msg = GraphBoard.addVertex([nx, ny]);
+      setStatus(msg, !/agregado/.test(msg));
+    } else if (mode === 'edge') {
+      if (!hit) { selected = null; pointer = null; setStatus(hints.edge); paint(); return; }
+      if (!selected) { selected = hit.v; setStatus(`Origen: ${hit.v}. Clic en el vértice destino.`); paint(); return; }
+      if (selected === hit.v) { selected = null; setStatus(hints.edge); paint(); return; }
+      const res = GraphBoard.addEdge(selected, hit.v, weightIn.value);
+      selected = null; pointer = null;
+      if (res.error) { setStatus(res.error, true); paint(); } else setStatus(res.ok);
+    } else if (mode === 'remove') {
+      if (hit) { setStatus(GraphBoard.removeVertex(hit.v)); return; }
+      const token = findEdgeAt(x, y);
+      if (token) setStatus(GraphBoard.removeEdge(token));
+      else setStatus('No hay un vértice ni una arista en ese punto', true);
+    }
+  }
+
   canvas.canvas.style.cursor = 'default';
   canvas.canvas.addEventListener('mousedown', (e) => {
     const [x, y] = getPos(e);
+    if (mode !== 'move') { boardClick(x, y); e.preventDefault(); return; }
     const hit = findVertexAt(x, y);
     if (hit) { dragging = hit; canvas.canvas.style.cursor = 'grabbing'; e.preventDefault(); }
   });
   canvas.canvas.addEventListener('mousemove', (e) => {
     const [x, y] = getPos(e);
+    if (mode === 'edge' && selected) { pointer = [x, y]; paint(); }
+    if (mode !== 'move') {
+      canvas.canvas.style.cursor = mode === 'vertex' ? 'crosshair' : (findVertexAt(x, y) || (mode === 'remove' && findEdgeAt(x, y)) ? 'pointer' : 'default');
+      return;
+    }
     if (dragging) {
       const entry = _layoutCache.get(canvas.canvas);
       const r = dragging.r;
@@ -6698,6 +6897,7 @@ function enableDragOnCanvas(canvas, redraw, nodeR = 16) {
       const ny = Math.max(0, Math.min(1, (py - r.minY) / ((r.maxY - r.minY) || 1)));
       if (entry && entry.norm[dragging.v]) {
         entry.norm[dragging.v] = [nx, ny];
+        GraphBoard.layout[dragging.v] = [nx, ny];
         entry.regions = [];
         redraw();
         const again = (entry.regions || []).find(rr => rr.minX === r.minX && rr.minY === r.minY);
@@ -6709,7 +6909,7 @@ function enableDragOnCanvas(canvas, redraw, nodeR = 16) {
   });
   function endDrag() { if (dragging) { dragging = null; canvas.canvas.style.cursor = 'default'; } }
   canvas.canvas.addEventListener('mouseup', endDrag);
-  canvas.canvas.addEventListener('mouseleave', endDrag);
+  canvas.canvas.addEventListener('mouseleave', () => { endDrag(); if (pointer) { pointer = null; paint(); } });
 }
 
 /* Wrapper que toda sección debe llamar antes de cada draw():
